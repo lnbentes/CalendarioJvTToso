@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Calendário Premium</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <style>
+        :root {
+            /* Tema Claro - Contraste Elevado */
+            --bg-color: #ffffff;
+            --sidebar-bg: #f8fafc;
+            --text-primary: #0f172a;
+            --text-secondary: #334155;
+            --border-color: #94a3b8;
+            --accent-color: #22c55e;
+            --weekend-bg: #fef9c3; /* Amarelo Pastel Claro */
+            --modal-bg: #ffffff;
+        }
+
+        [data-theme="dark"] {
+            --bg-color: #0f172a;
+            --sidebar-bg: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #cbd5e1;
+            --border-color: #475569;
+            --accent-color: #22c55e;
+            --weekend-bg: #422006;
+            --modal-bg: #1e293b;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            transition: background-color 0.3s ease;
+        }
+
+        #container {
+            display: flex;
+            flex-direction: column;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        header {
+            padding: 12px 20px;
+            display: grid;
+            grid-template-columns: 1fr auto 1fr;
+            align-items: center;
+            border-bottom: 2px solid var(--border-color);
+            background: var(--bg-color);
+            z-index: 10;
+        }
+
+        .month-title {
+            font-size: 1.2rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .nav-controls {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+
+        .theme-control {
+            justify-self: end;
+        }
+
+        button {
+            background: var(--sidebar-bg);
+            border: 2px solid var(--border-color);
+            color: var(--text-primary);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 11px;
+            font-weight: 800;
+            text-transform: uppercase;
+        }
+
+        button:hover {
+            filter: brightness(0.9);
+            transform: translateY(-1px);
+            border-color: var(--accent-color);
+        }
+
+        .icon-btn {
+            padding: 8px;
+            line-height: 0;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #canvas-container {
+            flex-grow: 1;
+            position: relative;
+        }
+
+        /* Modal de Eventos */
+        #event-modal {
+            position: fixed;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%) scale(0.9);
+            background: var(--modal-bg);
+            border: 2px solid var(--border-color);
+            padding: 24px;
+            border-radius: 16px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            display: none;
+            z-index: 1000;
+            width: 380px;
+            color: var(--text-primary);
+        }
+
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: none;
+            z-index: 999;
+            backdrop-filter: blur(3px);
+        }
+
+        .form-group { margin-bottom: 12px; }
+        label { display: block; font-size: 11px; font-weight: 700; margin-bottom: 4px; text-transform: uppercase; opacity: 0.8; }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--border-color);
+            border-radius: 8px;
+            background: var(--sidebar-bg);
+            color: var(--text-primary);
+            box-sizing: border-box;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        input:focus { outline: none; border-color: var(--accent-color); }
+
+        .time-row { display: flex; gap: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="container">
+    <header>
+        <div class="month-title" id="month-display">FEVEREIRO 2024</div>
+        
+        <div class="nav-controls">
+            <button id="prev-btn" onclick="calendar.prevMonth()">Anterior</button>
+            <button onclick="calendar.goToToday()">HOJE</button>
+            <button id="next-btn" onclick="calendar.nextMonth()">Próximo</button>
+        </div>
+
+        <div class="theme-control">
+            <button onclick="calendar.toggleTheme()" class="icon-btn" id="theme-icon" title="Alternar Tema">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            </button>
+        </div>
+    </header>
+    
+    <div id="canvas-container">
+        <canvas id="calendarCanvas"></canvas>
+    </div>
+</div>
+
+<div class="modal-overlay" id="overlay" onclick="calendar.closeModal()"></div>
+<div id="event-modal">
+    <h3 style="margin-top:0; border-bottom: 2px solid var(--border-color); padding-bottom: 10px;">Agendar Dia</h3>
+    
+    <div class="form-group">
+        <label>Título do Evento</label>
+        <input type="text" id="event-title" placeholder="Ex: Reunião de Planeamento">
+    </div>
+
+    <div class="form-group">
+        <label>Tipo de Evento</label>
+        <select id="event-tag">
+            <option value="Tarefa">Tarefa</option>
+            <option value="Evento">Evento</option>
+            <option value="Reunião">Reunião</option>
+            <option value="Aniversário">Aniversário</option>
+            <option value="Compromisso">Compromisso</option>
+            <option value="Vistoria">Vistoria</option>
+            <option value="Abono">Abono</option>
+            <option value="Ponto Facultativo">Ponto Facultativo</option>
+            <option value="Curso">Curso</option>
+        </select>
+    </div>
+
+    <div class="time-row">
+        <div class="form-group" style="flex:1">
+            <label>Início (Opcional)</label>
+            <input type="time" id="event-start">
+        </div>
+        <div class="form-group" style="flex:1">
+            <label>Fim (Opcional)</label>
+            <input type="time" id="event-end">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Anotação (Barra Lateral)</label>
+        <textarea id="event-note" rows="2" placeholder="Nota rápida para este dia..."></textarea>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 15px;">
+        <button onclick="calendar.saveEvent()" style="background: var(--accent-color); color: white; flex: 1.5; border: none; padding: 12px; font-size: 13px;">Confirmar</button>
+        <button onclick="calendar.closeModal()" style="flex: 1; padding: 12px; font-size: 13px;">Cancelar</button>
+    </div>
+</div>
+
+<script>
+/**
+ * Engenharia de Software Sénior: Dashboard de Calendário
+ * Foco em HiDPI, Contraste e Performance
+ */
+
+const TAG_COLORS = {
+    'Tarefa': { bg: '#dcfce7', text: '#166534' },
+    'Evento': { bg: '#e0f2fe', text: '#075985' },
+    'Reunião': { bg: '#fef3c7', text: '#92400e' },
+    'Aniversário': { bg: '#fae8ff', text: '#86198f' },
+    'Compromisso': { bg: '#ffedd5', text: '#9a3412' },
+    'Vistoria': { bg: '#f1f5f9', text: '#334155' },
+    'Abono': { bg: '#d1fae5', text: '#065f46' },
+    'Ponto Facultativo': { bg: '#ffe4e6', text: '#9f1239' },
+    'Curso': { bg: '#e0e7ff', text: '#3730a3' }
+};
+
+const SEASON_COLORS = {
+    'summer': '#f59e0b', 'autumn': '#b45309', 'winter': '#3b82f6', 'spring': '#ec4899'
+};
+
+const MONTHS = ["JANEIRO", "FEVEREIRO", "MARÇO", "ABRIL", "MAIO", "JUNHO", "JULHO", "AGOSTO", "SETEMBRO", "OUTUBRO", "NOVEMBRO", "DEZEMBRO"];
+
+class CalendarApp {
+    constructor() {
+        this.canvas = document.getElementById('calendarCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.container = document.getElementById('canvas-container');
+        
+        this.theme = 'light';
+        this.dpr = window.devicePixelRatio || 1;
+        this.currentDate = new Date();
+        this.viewDate = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
+        
+        this.sidebarWidth = 280; 
+        this.animProps = { slideOffset: 0, opacity: 1, hoverDay: -1 };
+        
+        this.events = this.loadData('events') || [];
+        this.sidebarNotes = this.loadData('notes') || {};
+        
+        this.selectedDayForEvent = null;
+
+        this.init();
+    }
+
+    init() {
+        window.addEventListener('resize', () => this.resize());
+        this.resize();
+        this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
+        this.canvas.addEventListener('dblclick', (e) => this.handleDblClick(e));
+        this.animate();
+        this.updateHeader();
+    }
+
+    loadData(key) {
+        const data = localStorage.getItem('cal_final_' + key);
+        return data ? JSON.parse(data) : (key === 'notes' ? {} : []);
+    }
+
+    saveData(key, data) {
+        localStorage.setItem('cal_final_' + key, JSON.stringify(data));
+    }
+
+    getSeason() {
+        const m = this.viewDate.getMonth();
+        if (m >= 11 || m <= 1) return 'summer';
+        if (m >= 2 && m <= 4) return 'autumn';
+        if (m >= 5 && m <= 7) return 'winter';
+        return 'spring';
+    }
+
+    toggleTheme() {
+        this.theme = this.theme === 'light' ? 'dark' : 'light';
+        document.body.setAttribute('data-theme', this.theme);
+        const icon = document.getElementById('theme-icon');
+        icon.innerHTML = this.theme === 'light' ? 
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>' :
+            '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="4.22" x2="19.78" y2="5.64"></line></svg>';
+    }
+
+    resize() {
+        const rect = this.container.getBoundingClientRect();
+        this.width = rect.width;
+        this.height = rect.height;
+        this.canvas.width = this.width * this.dpr;
+        this.canvas.height = this.height * this.dpr;
+        this.canvas.style.width = `${this.width}px`;
+        this.canvas.style.height = `${this.height}px`;
+        this.ctx.scale(this.dpr, this.dpr);
+    }
+
+    updateHeader() {
+        document.getElementById('month-display').innerText = `${MONTHS[this.viewDate.getMonth()]} ${this.viewDate.getFullYear()}`;
+        const prevIdx = (this.viewDate.getMonth() + 11) % 12;
+        const nextIdx = (this.viewDate.getMonth() + 1) % 12;
+        document.getElementById('prev-btn').innerText = MONTHS[prevIdx];
+        document.getElementById('next-btn').innerText = MONTHS[nextIdx];
+    }
+
+    prevMonth() {
+        gsap.to(this.animProps, { slideOffset: 60, opacity: 0, duration: 0.25, onComplete: () => {
+            this.viewDate.setMonth(this.viewDate.getMonth() - 1);
+            this.updateHeader();
+            this.animProps.slideOffset = -60;
+            gsap.to(this.animProps, { slideOffset: 0, opacity: 1, duration: 0.25 });
+        }});
+    }
+
+    nextMonth() {
+        gsap.to(this.animProps, { slideOffset: -60, opacity: 0, duration: 0.25, onComplete: () => {
+            this.viewDate.setMonth(this.viewDate.getMonth() + 1);
+            this.updateHeader();
+            this.animProps.slideOffset = 60;
+            gsap.to(this.animProps, { slideOffset: 0, opacity: 1, duration: 0.25 });
+        }});
+    }
+
+    goToToday() {
+        this.viewDate = new Date(this.currentDate.getFullYear(), this.currentDate.getMonth(), 1);
+        this.updateHeader();
+    }
+
+    drawProgressBar() {
+        const now = new Date();
+        const start = new Date(now.getFullYear(), 0, 0);
+        const dayOfYear = Math.floor((now - start) / (1000 * 60 * 60 * 24));
+        const totalDays = (now.getFullYear() % 4 === 0) ? 366 : 365;
+        const percent = (dayOfYear / totalDays);
+
+        const margin = 20, y = 15, h = 32, w = this.width * 0.75;
+
+        // Fundo da Barra
+        this.ctx.fillStyle = this.theme === 'light' ? '#e2e8f0' : '#334155';
+        this.ctx.beginPath(); this.ctx.roundRect(margin, y, w, h, 16); this.ctx.fill();
+
+        // Preenchimento Verde
+        this.ctx.fillStyle = '#22c55e';
+        this.ctx.beginPath(); this.ctx.roundRect(margin, y, w * percent, h, 16); this.ctx.fill();
+
+        // Percentagem Ampliada (16px)
+        this.ctx.font = 'bold 16px sans-serif';
+        this.ctx.fillStyle = '#fff';
+        this.ctx.textAlign = 'center';
+        this.ctx.fillText(`${Math.floor(percent * 100)}%`, margin + (w * percent) / 2, y + 21);
+
+        // Relação de Dias (16px)
+        this.ctx.textAlign = 'left';
+        this.ctx.fillStyle = this.theme === 'light' ? '#0f172a' : '#f8fafc';
+        this.ctx.fillText(`${dayOfYear}/${totalDays} dias`, margin + w + 15, y + 22);
+    }
+
+    drawLeftColumn() {
+        const monthIdx = this.viewDate.getMonth();
+        const year = this.viewDate.getFullYear();
+        const daysInMonth = new Date(year, monthIdx + 1, 0).getDate();
+        const topSpace = 65;
+        const cellH = (this.height - topSpace - 20) / (daysInMonth + 2.5);
+
+        // CABEÇALHO: Amarelo Claro, Fonte 16px Preta
+        this.ctx.fillStyle = '#fef08a'; 
+        this.ctx.beginPath();
+        this.ctx.roundRect(10, topSpace, this.sidebarWidth - 20, cellH * 2, 8);
+        this.ctx.fill();
+        
+        this.ctx.fillStyle = '#000';
+        this.ctx.textAlign = 'center';
+        this.ctx.font = 'bold 16px sans-serif';
+        this.ctx.fillText(`${MONTHS[monthIdx]} ${String(monthIdx + 1).padStart(2, '0')}/26`, this.sidebarWidth / 2, topSpace + cellH * 1.25);
+
+        // Linhas dos Dias
+        for(let i = 1; i <= daysInMonth; i++) {
+            const y = topSpace + (cellH * 2) + ((i-1) * cellH);
+            const isToday = (i === this.currentDate.getDate() && monthIdx === this.currentDate.getMonth() && year === this.currentDate.getFullYear());
+            
+            this.ctx.fillStyle = isToday ? (this.theme === 'light' ? '#dcfce7' : '#14532d') : (this.theme === 'light' ? '#f1f5f9' : '#1e293b');
+            this.ctx.beginPath();
+            this.ctx.roundRect(10, y + 1, this.sidebarWidth - 20, cellH - 2, 4);
+            this.ctx.fill();
+
+            this.ctx.strokeStyle = this.theme === 'light' ? '#cbd5e1' : '#334155';
+            this.ctx.lineWidth = 1;
+            this.ctx.stroke();
+            
+            this.ctx.fillStyle = this.theme === 'light' ? '#0f172a' : '#fff';
+            this.ctx.font = 'bold 11px sans-serif';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText(i, 28, y + cellH * 0.65);
+
+            const noteKey = `${year}-${monthIdx}-${i}`;
+            if(this.sidebarNotes[noteKey]) {
+                this.ctx.textAlign = 'left';
+                this.ctx.font = 'italic 10px sans-serif';
+                this.ctx.fillStyle = this.theme === 'light' ? '#475569' : '#cbd5e1';
+                this.ctx.fillText(this.sidebarNotes[noteKey], 55, y + cellH * 0.65, this.sidebarWidth - 80);
+            }
+        }
+    }
+
+    getDayRect(index) {
+        const topSpace = 90;
+        const leftMargin = this.sidebarWidth + 10;
+        const cellW = (this.width - leftMargin - 20) / 7;
+        const cellH = (this.height - topSpace - 20) / 6.2;
+        const col = index % 7, row = Math.floor(index / 7);
+        return { x: leftMargin + col * cellW + this.animProps.slideOffset, y: topSpace + row * cellH, w: cellW, h: cellH };
+    }
+
+    getDayInfo(index) {
+        const firstDay = new Date(this.viewDate.getFullYear(), this.viewDate.getMonth(), 1).getDay();
+        const date = new Date(this.viewDate.getFullYear(), this.viewDate.getMonth(), 1);
+        date.setDate(1 - firstDay + index);
+        return { date, isCurrentMonth: date.getMonth() === this.viewDate.getMonth(), isWeekend: date.getDay() === 0 || date.getDay() === 6 };
+    }
+
+    drawDay(index) {
+        const r = this.getDayRect(index);
+        const { date, isCurrentMonth, isWeekend } = this.getDayInfo(index);
+        const isToday = date.toDateString() === this.currentDate.toDateString();
+
+        this.ctx.save();
+        
+        // Estilo das Boxes
+        if (!isCurrentMonth) {
+            this.ctx.fillStyle = this.theme === 'light' ? '#f8fafc' : '#0f172a';
+        } else if (isWeekend) {
+            this.ctx.fillStyle = this.theme === 'light' ? 'rgba(254, 249, 195, 0.75)' : '#422006';
+        } else {
+            this.ctx.fillStyle = this.theme === 'light' ? '#ffffff' : '#1e293b';
+        }
+
+        this.ctx.beginPath();
+        this.ctx.roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, 10);
+        this.ctx.fill();
+        this.ctx.strokeStyle = this.theme === 'light' ? '#cbd5e1' : '#475569';
+        this.ctx.stroke();
+
+        if (isToday) {
+            this.ctx.strokeStyle = '#22c55e';
+            this.ctx.lineWidth = 3;
+            this.ctx.stroke();
+        }
+
+        // Número do Dia
+        this.ctx.fillStyle = isCurrentMonth ? (this.theme === 'light' ? '#0f172a' : '#fff') : '#94a3b8';
+        this.ctx.font = 'bold 11px sans-serif';
+        this.ctx.textAlign = 'left';
+        this.ctx.fillText(date.getDate(), r.x + 10, r.y + 18);
+
+        // Eventos Agendados
+        const dayEvents = this.events.filter(e => e.day === date.getDate() && e.month === date.getMonth() && e.year === date.getFullYear());
+        let evY = r.y + 24;
+        dayEvents.forEach(ev => {
+            const colors = TAG_COLORS[ev.tag] || { bg: '#eee', text: '#333' };
+            this.ctx.fillStyle = colors.bg;
+            this.ctx.beginPath(); this.ctx.roundRect(r.x + 6, evY, r.w - 12, 16, 4); this.ctx.fill();
+            this.ctx.fillStyle = colors.text;
+            this.ctx.font = 'bold 8px sans-serif';
+            const timeStr = ev.start ? `${ev.start} ` : '';
+            this.ctx.fillText(timeStr + ev.title, r.x + 10, evY + 11, r.w - 20);
+            evY += 19;
+        });
+
+        this.ctx.restore();
+    }
+
+    handleMouseMove(e) {
+        const rect = this.canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        let found = -1;
+        for (let i = 0; i < 42; i++) {
+            const r = this.getDayRect(i);
+            if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) { found = i; break; }
+        }
+        this.animProps.hoverDay = found;
+        document.body.style.cursor = found !== -1 ? 'pointer' : 'default';
+    }
+
+    handleDblClick(e) {
+        if (this.animProps.hoverDay === -1) return;
+        const { date } = this.getDayInfo(this.animProps.hoverDay);
+        this.selectedDayForEvent = new Date(date);
+        
+        const noteKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+        document.getElementById('event-note').value = this.sidebarNotes[noteKey] || '';
+        this.openModal();
+    }
+
+    openModal() {
+        document.getElementById('overlay').style.display = 'block';
+        const m = document.getElementById('event-modal');
+        m.style.display = 'block';
+        gsap.fromTo(m, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" });
+    }
+
+    closeModal() {
+        const m = document.getElementById('event-modal');
+        gsap.to(m, { opacity: 0, scale: 0.8, duration: 0.2, onComplete: () => {
+            m.style.display = 'none';
+            document.getElementById('overlay').style.display = 'none';
+        }});
+    }
+
+    saveEvent() {
+        const title = document.getElementById('event-title').value;
+        const tag = document.getElementById('event-tag').value;
+        const start = document.getElementById('event-start').value;
+        const end = document.getElementById('event-end').value;
+        const note = document.getElementById('event-note').value;
+
+        if (title) {
+            this.events.push({ title, tag, start, end,
+                day: this.selectedDayForEvent.getDate(),
+                month: this.selectedDayForEvent.getMonth(),
+                year: this.selectedDayForEvent.getFullYear()
+            });
+            this.saveData('events', this.events);
+        }
+
+        const noteKey = `${this.selectedDayForEvent.getFullYear()}-${this.selectedDayForEvent.getMonth()}-${this.selectedDayForEvent.getDate()}`;
+        if (note) { this.sidebarNotes[noteKey] = note; } 
+        else { delete this.sidebarNotes[noteKey]; }
+        this.saveData('notes', this.sidebarNotes);
+
+        // Reset
+        document.getElementById('event-title').value = '';
+        document.getElementById('event-start').value = '';
+        document.getElementById('event-end').value = '';
+        this.closeModal();
+    }
+
+    animate() {
+        this.ctx.clearRect(0, 0, this.width, this.height);
+        this.drawProgressBar();
+        this.drawLeftColumn();
+
+        const days = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
+        const leftMargin = this.sidebarWidth + 10;
+        const cellW = (this.width - leftMargin - 20) / 7;
+        this.ctx.font = 'bold 10px sans-serif';
+        this.ctx.fillStyle = this.theme === 'light' ? '#334155' : '#94a3b8';
+        this.ctx.textAlign = 'center';
+        days.forEach((d, i) => {
+            this.ctx.fillText(d, leftMargin + i * cellW + cellW / 2 + this.animProps.slideOffset, 80);
+        });
+
+        this.ctx.globalAlpha = this.animProps.opacity;
+        for (let i = 0; i < 42; i++) this.drawDay(i);
+        this.ctx.globalAlpha = 1;
+
+        requestAnimationFrame(() => this.animate());
+    }
+}
+
+const calendar = new CalendarApp();
+</script>
+</body>
+</html>
