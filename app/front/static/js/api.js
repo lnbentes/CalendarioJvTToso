@@ -13,6 +13,15 @@ export const CalendarAPI = {
         return await resp.json();
     },
 
+    async updateEvent(eventId, eventData) {
+        const resp = await fetch(`/api/events/${eventId}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(eventData)
+        });
+        return await resp.json();
+    },
+
     async deleteEvent(eventId) {
         const resp = await fetch(`/api/events/${eventId}`, {
             method: 'DELETE'
@@ -20,7 +29,7 @@ export const CalendarAPI = {
         return await resp.json();
     },
 
-    async getNotes() {
+    async getTagsNotes() {
         const resp = await fetch('/api/notes');
         return await resp.json();
     },
