@@ -51,6 +51,7 @@ class CalendarService:
     def update_note(data):
         day, month, year = data.get('day'), data.get('month'), data.get('year')
         content = data.get('tag_content')
+        event_id = data.get('event_id', '')
         
         note = DailyNote.query.filter_by(day=day, month=month, year=year).first()
         if note:
@@ -58,8 +59,10 @@ class CalendarService:
                 db.session.delete(note)
             else:
                 note.tag_content = content
+                if event_id:
+                    note.event_id = event_id
         elif content:
-            note = DailyNote(tag_content=content, day=day, month=month, year=year)
+            note = DailyNote(tag_content=content, event_id=event_id, day=day, month=month, year=year)
             db.session.add(note)
         
         db.session.commit()

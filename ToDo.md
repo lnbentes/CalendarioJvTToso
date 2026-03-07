@@ -4,7 +4,10 @@ Calendário, Dashboard, Eventos, Visualização, Edição de Eventos, Layout
 Resumo
 Melhorias na Tela de Calendário
 
-* [ ] Aprimoramento estético do calendário e adição de painel de dashboard
+* [ ] Aprimoramento estético do calendário e adição de painel de dashboard Com as informaçoes do ano
+  * [ ] card dos feriados nacionais dentro do dash
+  * [ ] card dos aniversatios
+  * [ ] card dos eventos
 * [ ] Inclusão de informações globais como feriados, aniversários e reuniões
 * [ ] Opção de adicionar eventos diretamente no calendário ou por botão único
 
