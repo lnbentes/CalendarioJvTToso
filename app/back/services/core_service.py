@@ -16,8 +16,9 @@ class CalendarService:
     def add_event(data):
         try:
             event = Event(
+                id=data.get('id'),
                 title=data.get('title'),
-                tag=data.get('tag'),
+                type=data.get('type'),
                 start_time=data.get('start'),
                 end_time=data.get('end'),
                 day=data.get('day'),

@@ -59,7 +59,7 @@ class CalendarApp {
     async loadRemoteData() {
         try {
             this.events = await CalendarAPI.getEvents(this.viewDate.getMonth(), this.viewDate.getFullYear());
-            this.sidebarNotes = await CalendarAPI.getNotes();
+            this.sidebarNotes = await CalendarAPI.getTagsNotes();
         } catch (err) {
             console.error("Error loading data:", err);
         }
@@ -126,22 +126,22 @@ class CalendarApp {
         const totalDays = (now.getFullYear() % 4 === 0) ? 366 : 365;
         const percent = (dayOfYear / totalDays);
 
-        const margin = 20, y = 15, h = 32, w = this.width * 0.75;
+        const margin = 15, y = 15, h = 22, w = this.width * 0.89;
 
         this.ctx.fillStyle = this.theme === 'light' ? '#e2e8f0' : '#334155';
         this.ctx.beginPath(); this.ctx.roundRect(margin, y, w, h, 16); this.ctx.fill();
 
-        this.ctx.fillStyle = '#22c55e';
+        this.ctx.fillStyle = this.theme === 'light' ? '#22c55e' : '#22c55e87';
         this.ctx.beginPath(); this.ctx.roundRect(margin, y, w * percent, h, 16); this.ctx.fill();
 
         this.ctx.font = 'bold 16px sans-serif';
         this.ctx.fillStyle = '#fff';
         this.ctx.textAlign = 'center';
-        this.ctx.fillText(`${Math.floor(percent * 100)}%`, margin + (w * percent) / 2, y + 21);
+        this.ctx.fillText(`${Math.floor(percent * 100)}%`, margin + (w * percent) / 2, y + 16);
 
         this.ctx.textAlign = 'left';
         this.ctx.fillStyle = this.theme === 'light' ? '#0f172a' : '#f8fafc';
-        this.ctx.fillText(`${dayOfYear}/${totalDays} dias`, margin + w + 15, y + 22);
+        this.ctx.fillText(`${dayOfYear}/${totalDays} dias`, margin + w + 15, y + 16);
     }
 
     drawLeftColumn() {
@@ -271,7 +271,7 @@ class CalendarApp {
         this.selectedDayForEvent = new Date(date);
 
         const noteKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-        document.getElementById('event-note').value = this.sidebarNotes[noteKey] || '';
+        document.getElementById('event-tag-note').value = this.sidebarNotes[noteKey] || '';
         this.openModal();
     }
 
@@ -292,30 +292,39 @@ class CalendarApp {
         });
     }
 
+    makeid() {
+        return self.crypto.randomUUID ? self.crypto.randomUUID() : ([1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g, c => (c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> c / 4).toString(16));
+    }
+
     async saveEvent() {
         const title = document.getElementById('event-title').value;
-        const tag = document.getElementById('event-tag').value;
+        const type = document.getElementById('event-type').value;
         const start = document.getElementById('event-start').value;
         const end = document.getElementById('event-end').value;
-        const note = document.getElementById('event-note').value;
+        const tagsNote = document.getElementById('event-tag-note').value;
 
         if (title) {
             const newEvent = {
-                title, tag, start, end,
+                id: this.makeid(),
+                title: title,
+                type: type,
+                start: start,
+                end: end,
                 day: this.selectedDayForEvent.getDate(),
                 month: this.selectedDayForEvent.getMonth(),
                 year: this.selectedDayForEvent.getFullYear()
             };
             await CalendarAPI.addEvent(newEvent);
-        }
 
-        const noteData = {
-            content: note,
-            day: this.selectedDayForEvent.getDate(),
-            month: this.selectedDayForEvent.getMonth(),
-            year: this.selectedDayForEvent.getFullYear()
-        };
-        await CalendarAPI.updateNote(noteData);
+            const tagsNoteData = {
+                tag_content: tagsNote,
+                event_id: newEvent.id,
+                day: this.selectedDayForEvent.getDate(),
+                month: this.selectedDayForEvent.getMonth(),
+                year: this.selectedDayForEvent.getFullYear()
+            };
+            await CalendarAPI.updateNote(tagsNoteData);
+        }
 
         // Refresh Data
         await this.loadRemoteData();
@@ -324,7 +333,7 @@ class CalendarApp {
         document.getElementById('event-title').value = '';
         document.getElementById('event-start').value = '';
         document.getElementById('event-end').value = '';
-        document.getElementById('event-note').value = '';
+        document.getElementById('event-tag-note').value = '';
         this.closeModal();
     }
 

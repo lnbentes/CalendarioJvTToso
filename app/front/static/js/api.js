@@ -20,7 +20,7 @@ export const CalendarAPI = {
         return await resp.json();
     },
 
-    async getNotes() {
+    async getTagsNotes() {
         const resp = await fetch('/api/notes');
         return await resp.json();
     },

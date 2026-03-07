@@ -19,7 +19,7 @@ def add_event():
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
-@api_bp.route('/events/<int:event_id>', methods=['DELETE'])
+@api_bp.route('/events/<string:event_id>', methods=['DELETE'])
 def delete_event(event_id):
     if CalendarService.delete_event(event_id):
         return jsonify({"success": True})
