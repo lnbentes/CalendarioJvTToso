@@ -25,6 +25,15 @@ def delete_event(event_id):
         return jsonify({"success": True})
     return jsonify({"error": "Event not found"}), 404
 
+@api_bp.route('/events/<string:event_id>', methods=['PUT'])
+def update_event(event_id):
+    data = request.json
+    try:
+        event = CalendarService.update_event(event_id, data)
+        return jsonify(event), 200
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
 @api_bp.route('/notes', methods=['GET'])
 def get_notes():
     notes = CalendarService.get_notes()

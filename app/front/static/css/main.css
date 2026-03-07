@@ -97,7 +97,7 @@ button:hover {
     position: relative;
 }
 
-#event-modal {
+#event-modal, #day-detail-modal {
     position: fixed;
     top: 50%; left: 50%;
     transform: translate(-50%, -50%) scale(0.9);

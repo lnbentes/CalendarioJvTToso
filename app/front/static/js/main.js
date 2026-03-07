@@ -29,9 +29,16 @@ class CalendarApp {
         this.animProps = { slideOffset: 0, opacity: 1, hoverDay: -1 };
 
         this.events = [];
-        this.sidebarNotes = {};
+        this.sidebarNotes = [];
 
         this.selectedDayForEvent = null;
+        
+        this.sidebarScrollY = 0;
+        this.maxSidebarScrollY = 0;
+        this.clickTimer = null;
+        this.hoverTag = null;
+        this.tagRects = [];
+        this.editingEventId = null;
 
         this.init();
     }
@@ -40,7 +47,20 @@ class CalendarApp {
         window.addEventListener('resize', () => this.resize());
         this.resize();
         this.canvas.addEventListener('mousemove', (e) => this.handleMouseMove(e));
-        this.canvas.addEventListener('dblclick', (e) => this.handleDblClick(e));
+        
+        this.canvas.addEventListener('click', (e) => {
+            if (this.clickTimer) clearTimeout(this.clickTimer);
+            this.clickTimer = setTimeout(() => {
+                this.handleClick(e);
+            }, 250);
+        });
+
+        this.canvas.addEventListener('dblclick', (e) => {
+            if (this.clickTimer) clearTimeout(this.clickTimer);
+            this.handleDblClick(e);
+        });
+
+        this.canvas.addEventListener('wheel', (e) => this.handleWheel(e), { passive: false });
 
         // Buttons
         document.getElementById('prev-btn').addEventListener('click', () => this.prevMonth());
@@ -49,7 +69,8 @@ class CalendarApp {
         document.getElementById('theme-btn').addEventListener('click', () => this.toggleTheme());
         document.getElementById('save-event-btn').addEventListener('click', () => this.saveEvent());
         document.getElementById('close-modal-btn').addEventListener('click', () => this.closeModal());
-        document.getElementById('overlay').addEventListener('click', () => this.closeModal());
+        document.getElementById('close-detail-btn').addEventListener('click', () => this.closeDetailModal());
+        document.getElementById('overlay').addEventListener('click', () => { this.closeModal(); this.closeDetailModal(); });
 
         await this.loadRemoteData();
         this.animate();
@@ -161,13 +182,29 @@ class CalendarApp {
         this.ctx.font = 'bold 16px sans-serif';
         this.ctx.fillText(`${MONTHS[monthIdx]} ${String(monthIdx + 1).padStart(2, '0')}/26`, this.sidebarWidth / 2, topSpace + cellH * 1.25);
 
+        this.ctx.save();
+        this.ctx.beginPath();
+        this.ctx.rect(0, topSpace + cellH * 2, this.sidebarWidth, this.height - topSpace - cellH * 2);
+        this.ctx.clip();
+
+        let currentY = topSpace + (cellH * 2) + this.sidebarScrollY;
+        this.tagRects = [];
+
         for (let i = 1; i <= daysInMonth; i++) {
-            const y = topSpace + (cellH * 2) + ((i - 1) * cellH);
             const isToday = (i === this.currentDate.getDate() && monthIdx === this.currentDate.getMonth() && year === this.currentDate.getFullYear());
+
+            const dayNotes = this.sidebarNotes.filter(n => n.year === year && n.month === monthIdx && n.day === i);
+            let itemHeight = cellH;
+            if (dayNotes.length > 0) {
+                // Fixed line height for each note is 16
+                itemHeight = Math.max(cellH, dayNotes.length * 16 + 8);
+            }
+
+            const y = currentY;
 
             this.ctx.fillStyle = isToday ? (this.theme === 'light' ? '#dcfce7' : '#14532d') : (this.theme === 'light' ? '#f1f5f9' : '#1e293b');
             this.ctx.beginPath();
-            this.ctx.roundRect(10, y + 1, this.sidebarWidth - 20, cellH - 2, 4);
+            this.ctx.roundRect(10, y + 1, this.sidebarWidth - 20, itemHeight - 2, 4);
             this.ctx.fill();
 
             this.ctx.strokeStyle = this.theme === 'light' ? '#cbd5e1' : '#334155';
@@ -177,16 +214,40 @@ class CalendarApp {
             this.ctx.fillStyle = this.theme === 'light' ? '#0f172a' : '#fff';
             this.ctx.font = 'bold 11px sans-serif';
             this.ctx.textAlign = 'center';
-            this.ctx.fillText(i, 28, y + cellH * 0.65);
+            this.ctx.fillText(i, 28, y + Math.max(cellH * 0.65, itemHeight / 2 + 3));
 
-            const noteKey = `${year}-${monthIdx}-${i}`;
-            if (this.sidebarNotes[noteKey]) {
+            let noteY = y + 16;
+            dayNotes.forEach((note) => {
                 this.ctx.textAlign = 'left';
                 this.ctx.font = 'italic 10px sans-serif';
-                this.ctx.fillStyle = this.theme === 'light' ? '#475569' : '#cbd5e1';
-                this.ctx.fillText(this.sidebarNotes[noteKey], 55, y + cellH * 0.65, this.sidebarWidth - 80);
-            }
+                if (this.hoverTag && this.hoverTag.id === note.id) {
+                    this.ctx.fillStyle = '#22c55e';
+                } else {
+                    this.ctx.fillStyle = this.theme === 'light' ? '#475569' : '#cbd5e1';
+                }
+                const textWidth = this.ctx.measureText(note.tag_content).width;
+                this.ctx.fillText(note.tag_content, 55, noteY, this.sidebarWidth - 80);
+                
+                this.tagRects.push({
+                    id: note.id,
+                    event_id: note.event_id,
+                    x: 55,
+                    y: noteY - 10,
+                    w: textWidth > (this.sidebarWidth - 80) ? (this.sidebarWidth - 80) : textWidth,
+                    h: 12
+                });
+                noteY += 16;
+            });
+            
+            currentY += itemHeight;
         }
+        
+        this.ctx.restore();
+
+        const maxContentHeight = currentY - this.sidebarScrollY - (topSpace + cellH * 2);
+        const visibleHeight = this.height - topSpace - cellH * 2 - 20;
+        this.maxSidebarScrollY = visibleHeight - maxContentHeight;
+        if (this.maxSidebarScrollY > 0) this.maxSidebarScrollY = 0;
     }
 
     getDayRect(index) {
@@ -257,29 +318,85 @@ class CalendarApp {
         const rect = this.canvas.getBoundingClientRect();
         const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         let found = -1;
+        this.hoverTag = null;
+        
+        for (const tag of this.tagRects) {
+            if (mx >= tag.x && mx <= tag.x + tag.w && my >= tag.y && my <= tag.y + tag.h) {
+                this.hoverTag = tag;
+                break;
+            }
+        }
+
         for (let i = 0; i < 42; i++) {
             const r = this.getDayRect(i);
             if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) { found = i; break; }
         }
         this.animProps.hoverDay = found;
-        document.body.style.cursor = found !== -1 ? 'pointer' : 'default';
+        document.body.style.cursor = (found !== -1 || this.hoverTag) ? 'pointer' : 'default';
+    }
+
+    handleWheel(e) {
+        const rect = this.canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+        const leftMargin = this.sidebarWidth + 10;
+        
+        if (mx < leftMargin) {
+            e.preventDefault();
+            this.sidebarScrollY -= e.deltaY * 0.5;
+            if (this.sidebarScrollY > 0) this.sidebarScrollY = 0;
+            if (this.sidebarScrollY < this.maxSidebarScrollY) this.sidebarScrollY = this.maxSidebarScrollY;
+        }
+    }
+
+    handleClick(e) {
+        if (this.hoverTag) return;
+        if (this.animProps.hoverDay === -1) return;
+        const { date } = this.getDayInfo(this.animProps.hoverDay);
+        this.openDetailModal(date);
     }
 
     handleDblClick(e) {
+        if (this.hoverTag) {
+            const ev = this.events.find(ev => ev.id === this.hoverTag.event_id);
+            if (ev) {
+                this.selectedDayForEvent = new Date(ev.year, ev.month, ev.day);
+                this.openModal(ev);
+            }
+            return;
+        }
+
         if (this.animProps.hoverDay === -1) return;
         const { date } = this.getDayInfo(this.animProps.hoverDay);
         this.selectedDayForEvent = new Date(date);
-
-        const noteKey = `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-        document.getElementById('event-tag-note').value = this.sidebarNotes[noteKey] || '';
+        
         this.openModal();
     }
 
-    openModal() {
+    openModal(eventToEdit = null) {
         document.getElementById('overlay').style.display = 'block';
         const m = document.getElementById('event-modal');
         m.style.display = 'block';
         gsap.fromTo(m, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" });
+
+        if (eventToEdit) {
+            this.editingEventId = eventToEdit.id;
+            document.getElementById('event-title').value = eventToEdit.title || '';
+            document.getElementById('event-type').value = eventToEdit.type || 'Evento';
+            document.getElementById('event-start').value = eventToEdit.start || '';
+            document.getElementById('event-end').value = eventToEdit.end || '';
+            
+            // Reconstruct tags string
+            const eventNotes = this.sidebarNotes.filter(n => n.event_id === eventToEdit.id);
+            const tagsStr = eventNotes.map(n => n.tag_content).join(' ');
+            document.getElementById('event-tag-note').value = tagsStr;
+        } else {
+            this.editingEventId = null;
+            document.getElementById('event-title').value = '';
+            document.getElementById('event-type').value = 'Evento';
+            document.getElementById('event-start').value = '';
+            document.getElementById('event-end').value = '';
+            document.getElementById('event-tag-note').value = '';
+        }
     }
 
     closeModal() {
@@ -287,9 +404,61 @@ class CalendarApp {
         gsap.to(m, {
             opacity: 0, scale: 0.8, duration: 0.2, onComplete: () => {
                 m.style.display = 'none';
-                document.getElementById('overlay').style.display = 'none';
             }
         });
+        document.getElementById('overlay').style.display = 'none';
+    }
+
+    openDetailModal(date) {
+        document.getElementById('overlay').style.display = 'block';
+        const d = document.getElementById('day-detail-modal');
+        d.style.display = 'block';
+        document.getElementById('day-detail-title').innerText = `Eventos do dia ${date.getDate()}/${date.getMonth() + 1}`;
+        
+        const dayEvents = this.events.filter(e => e.day === date.getDate() && e.month === date.getMonth() && e.year === date.getFullYear());
+        const listDiv = document.getElementById('day-detail-list');
+        listDiv.innerHTML = '';
+        
+        if (dayEvents.length === 0) {
+            listDiv.innerHTML = '<p style="font-size: 13px; opacity: 0.6; text-align: center;">Nenhum evento neste dia.</p>';
+        } else {
+            dayEvents.forEach(ev => {
+                const el = document.createElement('div');
+                const colors = TAG_COLORS[ev.type] || { bg: '#eee', text: '#333' };
+                el.style.background = colors.bg;
+                el.style.color = colors.text;
+                el.style.padding = '10px';
+                el.style.borderRadius = '8px';
+                el.style.fontSize = '12px';
+                el.style.cursor = 'pointer';
+                el.style.fontWeight = 'bold';
+                
+                const timeStr = ev.start ? `${ev.start} ` : '';
+                el.innerText = `${timeStr}${ev.title}`;
+                
+                el.addEventListener('click', () => {
+                    this.closeDetailModal();
+                    this.selectedDayForEvent = new Date(ev.year, ev.month, ev.day);
+                    this.openModal(ev);
+                });
+                
+                listDiv.appendChild(el);
+            });
+        }
+        
+        gsap.fromTo(d, { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.7)" });
+    }
+
+    closeDetailModal() {
+        const d = document.getElementById('day-detail-modal');
+        gsap.to(d, {
+            opacity: 0, scale: 0.8, duration: 0.2, onComplete: () => {
+                d.style.display = 'none';
+            }
+        });
+        if (document.getElementById('event-modal').style.display !== 'block') {
+            document.getElementById('overlay').style.display = 'none';
+        }
     }
 
     makeid() {
@@ -301,11 +470,13 @@ class CalendarApp {
         const type = document.getElementById('event-type').value;
         const start = document.getElementById('event-start').value;
         const end = document.getElementById('event-end').value;
-        const tagsNote = document.getElementById('event-tag-note').value;
+        const tagsNoteText = document.getElementById('event-tag-note').value;
+        
+        const tagMatches = tagsNoteText.match(/#[\wÀ-ú]+/g) || [];
 
-        if (title) {
-            const newEvent = {
-                id: this.makeid(),
+        if (title && this.selectedDayForEvent) {
+            const eventData = {
+                id: this.editingEventId ? this.editingEventId : this.makeid(),
                 title: title,
                 type: type,
                 start: start,
@@ -314,11 +485,16 @@ class CalendarApp {
                 month: this.selectedDayForEvent.getMonth(),
                 year: this.selectedDayForEvent.getFullYear()
             };
-            await CalendarAPI.addEvent(newEvent);
+            
+            if (this.editingEventId) {
+                await CalendarAPI.updateEvent(this.editingEventId, eventData);
+            } else {
+                await CalendarAPI.addEvent(eventData);
+            }
 
             const tagsNoteData = {
-                tag_content: tagsNote,
-                event_id: newEvent.id,
+                tags: tagMatches,
+                event_id: eventData.id,
                 day: this.selectedDayForEvent.getDate(),
                 month: this.selectedDayForEvent.getMonth(),
                 year: this.selectedDayForEvent.getFullYear()
@@ -328,12 +504,6 @@ class CalendarApp {
 
         // Refresh Data
         await this.loadRemoteData();
-
-        // Reset
-        document.getElementById('event-title').value = '';
-        document.getElementById('event-start').value = '';
-        document.getElementById('event-end').value = '';
-        document.getElementById('event-tag-note').value = '';
         this.closeModal();
     }
 
