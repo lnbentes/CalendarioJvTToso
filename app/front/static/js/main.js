@@ -240,7 +240,7 @@ class CalendarApp {
         const dayEvents = this.events.filter(e => e.day === date.getDate() && e.month === date.getMonth() && e.year === date.getFullYear());
         let evY = r.y + 24;
         dayEvents.forEach(ev => {
-            const colors = TAG_COLORS[ev.tag] || { bg: '#eee', text: '#333' };
+            const colors = TAG_COLORS[ev.type] || { bg: '#eee', text: '#333' };
             this.ctx.fillStyle = colors.bg;
             this.ctx.beginPath(); this.ctx.roundRect(r.x + 6, evY, r.w - 12, 16, 4); this.ctx.fill();
             this.ctx.fillStyle = colors.text;

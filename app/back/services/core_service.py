@@ -45,21 +45,21 @@ class CalendarService:
     @staticmethod
     def get_notes():
         notes = DailyNote.query.all()
-        return {f"{n.year}-{n.month}-{n.day}": n.content for n in notes}
+        return {f"{n.year}-{n.month}-{n.day}": n.tag_content for n in notes}
 
     @staticmethod
     def update_note(data):
         day, month, year = data.get('day'), data.get('month'), data.get('year')
-        content = data.get('content')
+        content = data.get('tag_content')
         
         note = DailyNote.query.filter_by(day=day, month=month, year=year).first()
         if note:
             if not content:
                 db.session.delete(note)
             else:
-                note.content = content
+                note.tag_content = content
         elif content:
-            note = DailyNote(content=content, day=day, month=month, year=year)
+            note = DailyNote(tag_content=content, day=day, month=month, year=year)
             db.session.add(note)
         
         db.session.commit()
