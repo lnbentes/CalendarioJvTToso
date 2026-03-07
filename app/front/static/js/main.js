@@ -39,6 +39,9 @@ class CalendarApp {
         this.hoverTag = null;
         this.tagRects = [];
         this.editingEventId = null;
+        this.hoverRowKey = null;
+        this.scrollButtonRects = [];
+        this.hoverScrollBtn = null;
 
         this.init();
     }
@@ -189,16 +192,20 @@ class CalendarApp {
 
         let currentY = topSpace + (cellH * 2) + this.sidebarScrollY;
         this.tagRects = [];
+        this.scrollButtonRects = [];
+        
+        // Add scroll offsets per day if they don't exist
+        if (!this.dayTagScrolls) this.dayTagScrolls = {};
 
         for (let i = 1; i <= daysInMonth; i++) {
             const isToday = (i === this.currentDate.getDate() && monthIdx === this.currentDate.getMonth() && year === this.currentDate.getFullYear());
 
             const dayNotes = this.sidebarNotes.filter(n => n.year === year && n.month === monthIdx && n.day === i);
             let itemHeight = cellH;
-            if (dayNotes.length > 0) {
-                // Fixed line height for each note is 16
-                itemHeight = Math.max(cellH, dayNotes.length * 16 + 8);
-            }
+            
+            // Note: Since tags are horizontal now, we keep the original cellH height unless it's too small, 
+            // but we don't scale it dynamically by the number of tags.
+            itemHeight = Math.max(cellH, 28); 
 
             const y = currentY;
 
@@ -216,28 +223,118 @@ class CalendarApp {
             this.ctx.textAlign = 'center';
             this.ctx.fillText(i, 28, y + Math.max(cellH * 0.65, itemHeight / 2 + 3));
 
-            let noteY = y + 16;
+            // Set up clipping region for this specific day's tags row
+            this.ctx.save();
+            this.ctx.beginPath();
+            // Start clipping area after the day number and leave a small right margin
+            const clipX = 45;
+            const clipW = this.sidebarWidth - clipX - 15;
+            this.ctx.rect(clipX, y + 2, clipW, itemHeight - 4);
+            this.ctx.clip();
+
+            // Track X position for horizontal layout
+            const dayKey = `${year}-${monthIdx}-${i}`;
+            let currentX = clipX + (this.dayTagScrolls[dayKey] || 0);
+            const noteY = y + Math.max(cellH * 0.65, itemHeight / 2 + 3);
+
+            let maxScrollX = 0;
+
             dayNotes.forEach((note) => {
                 this.ctx.textAlign = 'left';
                 this.ctx.font = 'italic 10px sans-serif';
+                
+                const textWidth = this.ctx.measureText(note.tag_content).width;
+                const tagPadding = 8;
+                const tagWidth = textWidth + tagPadding * 2;
+                
+                // Draw pill background
                 if (this.hoverTag && this.hoverTag.id === note.id) {
-                    this.ctx.fillStyle = '#22c55e';
+                    this.ctx.fillStyle = '#22c55e'; // hover color
+                } else {
+                    this.ctx.fillStyle = this.theme === 'light' ? '#e2e8f0' : '#334155'; // standard pill color
+                }
+                
+                const pillHeight = 16;
+                const pillY = noteY - 11;
+                this.ctx.beginPath();
+                this.ctx.roundRect(currentX, pillY, tagWidth, pillHeight, 8);
+                this.ctx.fill();
+
+                // Draw text
+                if (this.hoverTag && this.hoverTag.id === note.id) {
+                    this.ctx.fillStyle = '#ffffff';
                 } else {
                     this.ctx.fillStyle = this.theme === 'light' ? '#475569' : '#cbd5e1';
                 }
-                const textWidth = this.ctx.measureText(note.tag_content).width;
-                this.ctx.fillText(note.tag_content, 55, noteY, this.sidebarWidth - 80);
+                this.ctx.fillText(note.tag_content, currentX + tagPadding, noteY);
                 
+                // Save rect for hit detection 
                 this.tagRects.push({
                     id: note.id,
                     event_id: note.event_id,
-                    x: 55,
-                    y: noteY - 10,
-                    w: textWidth > (this.sidebarWidth - 80) ? (this.sidebarWidth - 80) : textWidth,
-                    h: 12
+                    x: currentX,
+                    y: pillY,
+                    w: tagWidth,
+                    h: pillHeight
                 });
-                noteY += 16;
+                
+                currentX += tagWidth + 6; // advance X + gap
             });
+            
+            // Calculate max horizontal scroll for this row
+            const totalContentWidth = currentX - (clipX + (this.dayTagScrolls[dayKey] || 0));
+            if (totalContentWidth > clipW) {
+                maxScrollX = clipW - totalContentWidth;
+                
+                // Keep scroll bounded
+                if (this.dayTagScrolls[dayKey] < maxScrollX) {
+                    this.dayTagScrolls[dayKey] = maxScrollX;
+                }
+            } else {
+                this.dayTagScrolls[dayKey] = 0;
+            }
+            
+            // Store bounds for detecting scroll events on this row
+            if (!this.dayRows) this.dayRows = {};
+            this.dayRows[dayKey] = {
+                y: y,
+                h: itemHeight,
+                maxScrollX: maxScrollX
+            };
+
+            this.ctx.restore();
+            
+            // Draw scroll arrows if scrollable and hovered
+            if (maxScrollX < 0 && this.hoverRowKey === dayKey) {
+                const currentS = this.dayTagScrolls[dayKey] || 0;
+                const rowBg = isToday ? (this.theme === 'light' ? 'rgba(220, 252, 231, 0.95)' : 'rgba(20, 83, 45, 0.95)') : (this.theme === 'light' ? 'rgba(241, 245, 249, 0.95)' : 'rgba(30, 41, 59, 0.95)');
+                
+                if (currentS < 0) {
+                    const lx = 35, lw = 20, lh = itemHeight - 2;
+                    this.ctx.fillStyle = rowBg;
+                    this.ctx.beginPath(); this.ctx.rect(lx, y + 1, lw, lh); this.ctx.fill();
+                    
+                    this.ctx.fillStyle = this.hoverScrollBtn && this.hoverScrollBtn.dayKey === dayKey && this.hoverScrollBtn.dir === 'left' ? '#22c55e' : (this.theme === 'light' ? '#0f172a' : '#fff');
+                    this.ctx.font = 'bold 14px sans-serif';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.fillText('<', lx + lw/2, y + itemHeight/2 + 4);
+                    
+                    this.scrollButtonRects.push({ dayKey, dir: 'left', x: lx, y: y+1, w: lw, h: lh });
+                }
+                
+                if (currentS > maxScrollX) {
+                    const rx = this.sidebarWidth - 30, rw = 20, rh = itemHeight - 2;
+                    this.ctx.fillStyle = rowBg;
+                    this.ctx.beginPath(); this.ctx.rect(rx, y + 1, rw, rh); this.ctx.fill();
+                    
+                    this.ctx.fillStyle = this.hoverScrollBtn && this.hoverScrollBtn.dayKey === dayKey && this.hoverScrollBtn.dir === 'right' ? '#22c55e' : (this.theme === 'light' ? '#0f172a' : '#fff');
+                    this.ctx.font = 'bold 14px sans-serif';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.fillText('>', rx + rw/2, y + itemHeight/2 + 4);
+                    
+                    this.scrollButtonRects.push({ dayKey, dir: 'right', x: rx, y: y+1, w: rw, h: rh });
+                }
+            }
             
             currentY += itemHeight;
         }
@@ -319,11 +416,31 @@ class CalendarApp {
         const mx = e.clientX - rect.left, my = e.clientY - rect.top;
         let found = -1;
         this.hoverTag = null;
+        this.hoverScrollBtn = null;
         
-        for (const tag of this.tagRects) {
-            if (mx >= tag.x && mx <= tag.x + tag.w && my >= tag.y && my <= tag.y + tag.h) {
-                this.hoverTag = tag;
+        for (const btn of this.scrollButtonRects) {
+            if (mx >= btn.x && mx <= btn.x + btn.w && my >= btn.y && my <= btn.y + btn.h) {
+                this.hoverScrollBtn = btn;
                 break;
+            }
+        }
+        
+        if (!this.hoverScrollBtn) {
+            for (const tag of this.tagRects) {
+                if (mx >= tag.x && mx <= tag.x + tag.w && my >= tag.y && my <= tag.y + tag.h) {
+                    this.hoverTag = tag;
+                    break;
+                }
+            }
+        }
+
+        this.hoverRowKey = null;
+        if (this.dayRows && mx < this.sidebarWidth + 10) {
+            for (const [key, row] of Object.entries(this.dayRows)) {
+                if (my >= row.y && my <= row.y + row.h) {
+                    this.hoverRowKey = key;
+                    break;
+                }
             }
         }
 
@@ -332,7 +449,7 @@ class CalendarApp {
             if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h) { found = i; break; }
         }
         this.animProps.hoverDay = found;
-        document.body.style.cursor = (found !== -1 || this.hoverTag) ? 'pointer' : 'default';
+        document.body.style.cursor = (found !== -1 || this.hoverTag || this.hoverScrollBtn) ? 'pointer' : 'default';
     }
 
     handleWheel(e) {
@@ -342,13 +459,56 @@ class CalendarApp {
         
         if (mx < leftMargin) {
             e.preventDefault();
-            this.sidebarScrollY -= e.deltaY * 0.5;
-            if (this.sidebarScrollY > 0) this.sidebarScrollY = 0;
-            if (this.sidebarScrollY < this.maxSidebarScrollY) this.sidebarScrollY = this.maxSidebarScrollY;
+
+            // Check if hovering over a specific day row to do horizontal scrolling instead
+            let inRowScroll = false;
+            
+            // First check if shift key is pressed (common for horizontal scroll intent)
+            const isHorizontalIntent = e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY);
+            // Use deltaX if present, otherwise fallback to deltaY mapped to X axis
+            const scrollDelta = isHorizontalIntent ? (e.deltaX || e.deltaY) : 0;
+            
+            if (this.dayRows && scrollDelta !== 0) {
+                // Determine which row we are hovering over
+                for (const [dayKey, row] of Object.entries(this.dayRows)) {
+                    if (my >= row.y && my <= row.y + row.h) {
+                        if (row.maxScrollX < 0) {
+                            // Row is scrollable horizontally
+                            this.dayTagScrolls[dayKey] = (this.dayTagScrolls[dayKey] || 0) + (scrollDelta > 0 ? -20 : 20);
+                            
+                            // Clamp values
+                            if (this.dayTagScrolls[dayKey] > 0) this.dayTagScrolls[dayKey] = 0;
+                            if (this.dayTagScrolls[dayKey] < row.maxScrollX) this.dayTagScrolls[dayKey] = row.maxScrollX;
+                            inRowScroll = true;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            if (!inRowScroll && !isHorizontalIntent) {
+                // Regular vertical scrolling of the entire sidebar
+                this.sidebarScrollY -= e.deltaY * 0.5;
+                if (this.sidebarScrollY > 0) this.sidebarScrollY = 0;
+                if (this.sidebarScrollY < this.maxSidebarScrollY) this.sidebarScrollY = this.maxSidebarScrollY;
+            }
         }
     }
 
     handleClick(e) {
+        if (this.hoverScrollBtn) {
+            const dayKey = this.hoverScrollBtn.dayKey;
+            const dir = this.hoverScrollBtn.dir;
+            const scrollAmt = 80;
+            const row = this.dayRows[dayKey];
+            if (row) {
+                this.dayTagScrolls[dayKey] = (this.dayTagScrolls[dayKey] || 0) + (dir === 'left' ? scrollAmt : -scrollAmt);
+                if (this.dayTagScrolls[dayKey] > 0) this.dayTagScrolls[dayKey] = 0;
+                if (this.dayTagScrolls[dayKey] < row.maxScrollX) this.dayTagScrolls[dayKey] = row.maxScrollX;
+            }
+            return;
+        }
+
         if (this.hoverTag) return;
         if (this.animProps.hoverDay === -1) return;
         const { date } = this.getDayInfo(this.animProps.hoverDay);

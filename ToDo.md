@@ -9,7 +9,7 @@ Melhorias na Tela de Calendário
   * [ ] card dos aniversatios
   * [ ] card dos eventos
 * [ ] Inclusão de informações globais como feriados, aniversários e reuniões
-* [ ] Opção de adicionar eventos diretamente no calendário ou por botão único
+* [X] Opção de adicionar eventos diretamente no calendário ou por botão único
 
 Visualização e Interação com Eventos
 
