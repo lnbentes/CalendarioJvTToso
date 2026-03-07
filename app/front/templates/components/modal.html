@@ -1,0 +1,46 @@
+<div class="modal-overlay" id="overlay"></div>
+<div id="event-modal">
+    <h3 style="margin-top:0; border-bottom: 2px solid var(--border-color); padding-bottom: 10px;">Agendar Dia</h3>
+
+    <div class="form-group">
+        <label>Título do Evento</label>
+        <input type="text" id="event-title" placeholder="Ex: Reunião de Planeamento">
+    </div>
+
+    <div class="form-group">
+        <label>Tipo de Evento</label>
+        <select id="event-tag">
+            <option value="Tarefa">Tarefa</option>
+            <option value="Evento">Evento</option>
+            <option value="Reunião">Reunião</option>
+            <option value="Aniversário">Aniversário</option>
+            <option value="Compromisso">Compromisso</option>
+            <option value="Vistoria">Vistoria</option>
+            <option value="Abono">Abono</option>
+            <option value="Ponto Facultativo">Ponto Facultativo</option>
+            <option value="Curso">Curso</option>
+        </select>
+    </div>
+
+    <div class="time-row">
+        <div class="form-group" style="flex:1">
+            <label>Início (Opcional)</label>
+            <input type="time" id="event-start">
+        </div>
+        <div class="form-group" style="flex:1">
+            <label>Fim (Opcional)</label>
+            <input type="time" id="event-end">
+        </div>
+    </div>
+
+    <div class="form-group">
+        <label>Anotação (Barra Lateral)</label>
+        <textarea id="event-note" rows="2" placeholder="Nota rápida para este dia..."></textarea>
+    </div>
+
+    <div style="display: flex; gap: 10px; margin-top: 15px;">
+        <button id="save-event-btn"
+            style="background: var(--accent-color); color: white; flex: 1.5; border: none; padding: 12px; font-size: 13px;">Confirmar</button>
+        <button id="close-modal-btn" style="flex: 1; padding: 12px; font-size: 13px;">Cancelar</button>
+    </div>
+</div>
